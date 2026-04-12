@@ -1,0 +1,47 @@
+# 博客系统单容器部署方案 - 10013端口
+FROM openjdk:8-jdk-alpine
+
+# 安装Nginx并创建必要目录
+RUN apk add --no-cache nginx && \
+    mkdir -p /run/nginx /var/log/nginx /app/data
+
+# 创建工作目录
+WORKDIR /app
+
+# 复制后端JAR
+COPY backend/target/blog-1.0.0.jar /app/blog.jar
+
+# 复制前端dist到Nginx目录
+COPY frontend/dist /usr/share/nginx/html
+
+# Nginx配置
+RUN echo 'server {' > /etc/nginx/conf.d/default.conf && \
+    echo '    listen 10013;' >> /etc/nginx/conf.d/default.conf && \
+    echo '    server_name localhost;' >> /etc/nginx/conf.d/default.conf && \
+    echo '    root /usr/share/nginx/html;' >> /etc/nginx/conf.d/default.conf && \
+    echo '    index index.html;' >> /etc/nginx/conf.d/default.conf && \
+    echo '    location / {' >> /etc/nginx/conf.d/default.conf && \
+    echo '        try_files $uri $uri/ /index.html;' >> /etc/nginx/conf.d/default.conf && \
+    echo '    }' >> /etc/nginx/conf.d/default.conf && \
+    echo '    location /api/ {' >> /etc/nginx/conf.d/default.conf && \
+    echo '        proxy_pass http://127.0.0.1:10031/;' >> /etc/nginx/conf.d/default.conf && \
+    echo '        proxy_set_header Host $host;' >> /etc/nginx/conf.d/default.conf && \
+    echo '        proxy_set_header X-Real-IP $remote_addr;' >> /etc/nginx/conf.d/default.conf && \
+    echo '        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;' >> /etc/nginx/conf.d/default.conf && \
+    echo '    }' >> /etc/nginx/conf.d/default.conf && \
+    echo '}' >> /etc/nginx/conf.d/default.conf
+
+# 暴露端口
+EXPOSE 10013
+
+# 启动脚本
+RUN echo '#!/bin/sh' > /app/start.sh && \
+    echo 'echo "=== 博客系统 10013 启动 ==="' >> /app/start.sh && \
+    echo 'mkdir -p /run/nginx' >> /app/start.sh && \
+    echo 'echo "启动Nginx..."' >> /app/start.sh && \
+    echo 'nginx' >> /app/start.sh && \
+    echo 'echo "启动后端服务..."' >> /app/start.sh && \
+    echo 'java -jar /app/blog.jar --server.port=10031' >> /app/start.sh && \
+    chmod +x /app/start.sh
+
+CMD ["/app/start.sh"]
